@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MTG Deck Manager</title>
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <div id="toast" class="toast hidden"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">◆</span>
+      <span>MTG Deck Manager</span>
+    </div>
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="decks">Decks</button>
+      <button class="tab-btn" data-tab="inventory">Inventory</button>
+      <button class="tab-btn" data-tab="cards">Card Database</button>
+      <button class="tab-btn" data-tab="settings">Settings</button>
+    </nav>
+    <div class="sync-pill" id="syncPill">MTGJSON: checking...</div>
+  </header>
+
+  <main>
+    <!-- DECKS -->
+    <section id="tab-decks" class="tab-panel active">
+      <div id="decksList" class="panel">
+        <div class="panel-header">
+          <h2>Your Decks</h2>
+          <div class="row-actions">
+            <button id="newDeckBtn" class="btn primary">+ New Deck</button>
+            <button id="importDeckBtn" class="btn">Import Decklist</button>
+          </div>
+        </div>
+        <table class="data-table" id="decksTable">
+          <thead><tr><th>Name</th><th>Format</th><th>Commander(s)</th><th>Cards</th><th>Updated</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div id="deckEditor" class="panel hidden">
+        <div class="panel-header">
+          <button id="backToDecksBtn" class="btn">&larr; All Decks</button>
+          <h2 id="deckEditorTitle">Deck</h2>
+          <div class="row-actions">
+            <select id="exportFormatSelect">
+              <option value="plaintext">Plain text</option>
+              <option value="arena">Arena</option>
+              <option value="mtgo">MTGO (.dek)</option>
+            </select>
+            <button id="exportDeckBtn" class="btn">Export</button>
+            <button id="deleteDeckBtn" class="btn danger">Delete Deck</button>
+          </div>
+        </div>
+
+        <div class="deck-layout">
+          <div class="deck-main">
+            <div class="add-card-row">
+              <input id="deckCardSearch" placeholder="Add a card by name..." autocomplete="off" />
+              <div id="deckCardSuggestions" class="suggestions hidden"></div>
+            </div>
+            <div id="deckGroups" class="deck-groups">
+              <div id="deckBoardMain"></div>
+              <div id="deckBoardSide"></div>
+              <div id="deckBoardMaybe"></div>
+            </div>
+            <div id="compareView" class="compare-view hidden"></div>
+            <div class="deck-footer-actions">
+              <button id="saveDeckCardsBtn" class="btn primary">Save Changes</button>
+              <button id="missingBtn" class="btn">What am I missing?</button>
+            </div>
+            <div id="missingResult" class="hint-box hidden"></div>
+          </div>
+
+          <div class="deck-side">
+            <div class="side-card command-zone">
+              <h3>Command Zone</h3>
+              <div id="deckBoardCommander"></div>
+            </div>
+
+            <div class="side-card">
+              <h3>Curve &amp; Stats</h3>
+              <div id="curveChart" class="curve-chart"></div>
+            </div>
+
+            <div class="side-card">
+              <h3>AI Deck Assistant</h3>
+              <p class="muted small">Uses your local Ollama model as a reasoning tool over a legal, color-correct candidate pool built from the card database and your inventory.</p>
+              <label class="field-label">Theme / strategy (optional)</label>
+              <textarea id="aiTheme" rows="2" placeholder="e.g. go-wide tokens with anthem effects"></textarea>
+              <label class="field-label"><input type="checkbox" id="aiOwnedOnly" /> Only use cards I own</label>
+              <button id="aiCompareBtn" class="btn primary full">Compare Optimized Build</button>
+              <button id="aiSuggestBtn" class="btn full">Suggest a Deck</button>
+              <button id="aiAnalyzeBtn" class="btn full">Analyze Current Deck</button>
+              <div id="aiOutput" class="ai-output hidden"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- INVENTORY -->
+    <section id="tab-inventory" class="tab-panel">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Inventory</h2>
+          <div class="row-actions">
+            <span id="inventorySummary" class="muted small"></span>
+            <input type="file" id="csvFileInput" accept=".csv" class="hidden" />
+            <button id="importCsvBtn" class="btn">Import CSV</button>
+            <button id="exportCsvBtn" class="btn">Export CSV</button>
+            <button id="addInventoryBtn" class="btn primary">+ Add Card</button>
+          </div>
+        </div>
+        <input id="inventorySearch" placeholder="Filter by card name..." class="search-input" />
+        <table class="data-table" id="inventoryTable">
+          <thead><tr><th></th><th>Card</th><th>Set</th><th>#</th><th>Qty</th><th>Available</th><th>Foil</th><th>Condition</th><th>Lang</th><th>Notes</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- CARD DATABASE -->
+    <section id="tab-cards" class="tab-panel">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Card Database</h2>
+          <span class="muted small">Sourced from MTGJSON, updated automatically on startup.</span>
+        </div>
+        <div class="filters-row">
+          <input id="cardSearchInput" placeholder="Search name or rules text..." class="search-input" />
+          <select id="cardFormatFilter">
+            <option value="">Any format</option>
+            <option value="commander">Commander</option>
+            <option value="standard">Standard</option>
+            <option value="pioneer">Pioneer</option>
+            <option value="modern">Modern</option>
+            <option value="legacy">Legacy</option>
+            <option value="vintage">Vintage</option>
+            <option value="pauper">Pauper</option>
+          </select>
+          <button id="cardSearchBtn" class="btn primary">Search</button>
+        </div>
+        <div id="cardResults" class="card-grid"></div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="panel">
+        <h2>Settings &amp; Status</h2>
+        <div class="settings-grid">
+          <div class="side-card">
+            <h3>MTGJSON Card Database</h3>
+            <div id="syncStatusBox" class="hint-box"></div>
+            <button id="forceSyncBtn" class="btn primary">Force Re-sync Now</button>
+          </div>
+          <div class="side-card">
+            <h3>Local Ollama Connection</h3>
+            <div id="ollamaStatusBox" class="hint-box"></div>
+            <button id="refreshOllamaBtn" class="btn">Re-check Connection</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <span class="muted small">Card images courtesy of <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a>, cached locally on first use. Card data from <a href="https://mtgjson.com" target="_blank" rel="noopener">MTGJSON</a>.</span>
+  </footer>
+
+  <!-- Modals -->
+  <div id="modalOverlay" class="modal-overlay hidden">
+    <div id="modalBox" class="modal-box"></div>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/ui.js"></script>
+  <script src="/static/js/inventory.js"></script>
+  <script src="/static/js/cards.js"></script>
+  <script src="/static/js/decks.js"></script>
+  <script src="/static/js/settings.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

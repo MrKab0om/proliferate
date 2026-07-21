@@ -1,0 +1,50 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mtg}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mtg}
+      POSTGRES_DB: ${POSTGRES_DB:-mtg_manager}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mtg} -d ${POSTGRES_DB:-mtg_manager}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-8420}:8420"
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-mtg}:${POSTGRES_PASSWORD:-mtg}@db:5432/${POSTGRES_DB:-mtg_manager}
+      # Ollama runs on the HOST machine, not in a container. "host.docker.internal"
+      # is resolved to the host's IP below via extra_hosts (works on Docker
+      # Desktop for Windows/macOS out of the box, and on Linux with Docker
+      # Engine 20.10+). Ollama must also be listening on 0.0.0.0, not just
+      # 127.0.0.1 -- see the "Docker + Ollama" section of README.md.
+      OLLAMA_HOST: http://host.docker.internal:${OLLAMA_PORT:-11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:12b}
+      OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-180}
+      MTGJSON_AUTO_SYNC: ${MTGJSON_AUTO_SYNC:-true}
+      MTGJSON_SYNC_MIN_INTERVAL_HOURS: ${MTGJSON_SYNC_MIN_INTERVAL_HOURS:-12}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DB_WAIT_HOST: db
+      DB_WAIT_PORT: 5432
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # ":z" relabels the host folder for SELinux (Fedora/RHEL/CentOS) so the
+      # container is actually allowed to write here -- without it, Docker's
+      # normal Unix permissions allow the write but SELinux still blocks it
+      # with "Permission denied". Harmless no-op on non-SELinux systems.
+      - ./data:/app/data:z
+
+volumes:
+  pgdata:
