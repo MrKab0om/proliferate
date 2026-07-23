@@ -86,10 +86,17 @@
             </div>
 
             <div class="side-card">
+              <h3>Pricing</h3>
+              <div id="deckPricing" class="deck-pricing muted small">Loading prices…</div>
+            </div>
+
+            <div class="side-card">
               <h3>AI Deck Assistant</h3>
               <p class="muted small">Uses your local Ollama model as a reasoning tool over a legal, color-correct candidate pool built from the card database and your inventory.</p>
               <label class="field-label">Theme / strategy (optional)</label>
               <textarea id="aiTheme" rows="2" placeholder="e.g. go-wide tokens with anthem effects"></textarea>
+              <label class="field-label">Budget ($, optional)</label>
+              <input id="aiBudget" type="number" min="0" step="1" placeholder="e.g. 100" />
               <label class="field-label"><input type="checkbox" id="aiOwnedOnly" /> Only use cards I own</label>
               <button id="aiCompareBtn" class="btn primary full">Compare Optimized Build</button>
               <button id="aiSuggestBtn" class="btn full">Suggest a Deck</button>
@@ -116,7 +123,7 @@
         </div>
         <input id="inventorySearch" placeholder="Filter by card name..." class="search-input" />
         <table class="data-table" id="inventoryTable">
-          <thead><tr><th></th><th>Card</th><th>Set</th><th>#</th><th>Qty</th><th>Available</th><th>Foil</th><th>Condition</th><th>Lang</th><th>Notes</th><th></th></tr></thead>
+          <thead><tr><th></th><th>Card</th><th>Set</th><th>#</th><th>Qty</th><th>Available</th><th>Price</th><th>Value</th><th>Foil</th><th>Condition</th><th>Lang</th><th>Notes</th><th></th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -162,13 +169,18 @@
             <div id="ollamaStatusBox" class="hint-box"></div>
             <button id="refreshOllamaBtn" class="btn">Re-check Connection</button>
           </div>
+          <div class="side-card">
+            <h3>Card Pricing</h3>
+            <div id="priceStatusBox" class="hint-box">Prices are fetched from Scryfall on demand and cached for 24h. Use the button below to force-refresh all cached prices now.</div>
+            <button id="refreshPricesBtn" class="btn primary">Refresh Prices</button>
+          </div>
         </div>
       </div>
     </section>
   </main>
 
   <footer class="app-footer">
-    <span class="muted small">Card images courtesy of <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a>, cached locally on first use. Card data from <a href="https://mtgjson.com" target="_blank" rel="noopener">MTGJSON</a>.</span>
+    <span class="muted small">Card images and pricing data courtesy of <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a>, cached locally on first use. Card data from <a href="https://mtgjson.com" target="_blank" rel="noopener">MTGJSON</a>.</span>
   </footer>
 
   <!-- Modals -->

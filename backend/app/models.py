@@ -76,6 +76,16 @@ class Card(Base):
     scryfall_oracle_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     rulings: Mapped[list] = mapped_column(JSON, default=list)
 
+    # USD pricing, fetched lazily from Scryfall (same per-card lookup used for
+    # images) and cached here. ``price_usd`` is the regular USD price;
+    # ``price_usd_foil`` is used as a fallback for foil-only cards and shown on
+    # the detail page. ``price_updated_at`` drives the 24h lazy-refresh.
+    price_usd: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    price_usd_foil: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    price_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     __table_args__ = (

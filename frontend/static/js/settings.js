@@ -23,15 +23,21 @@ const Settings = {
   async refreshOllamaStatus() {
     const status = await API.get("/api/ai/status");
     const box = document.getElementById("ollamaStatusBox");
+    // The configured context window drives deck-suggestion reliability, so we
+    // surface it in every state (a too-small num_ctx is the usual cause of
+    // near-empty AI responses on large card databases).
+    const ctxLine = status.num_ctx != null
+      ? `<br/><span class="muted small">AI context size (num_ctx): <strong>${UI.esc(status.num_ctx)}</strong> tokens</span>`
+      : "";
     if (!status.reachable) {
-      box.innerHTML = `<span style="color:var(--danger)">Could not reach Ollama.</span> Make sure <code>ollama serve</code> is running, and that OLLAMA_HOST in your .env matches (default http://localhost:11434).`;
+      box.innerHTML = `<span style="color:var(--danger)">Could not reach Ollama.</span> Make sure <code>ollama serve</code> is running, and that OLLAMA_HOST in your .env matches (default http://localhost:11434).${ctxLine}`;
       return;
     }
     if (!status.model_available) {
-      box.innerHTML = `Ollama is reachable, but model <strong>${UI.esc(status.configured_model)}</strong> is not installed.<br/>Run: <code>ollama pull ${UI.esc(status.configured_model)}</code><br/><span class="muted small">Installed: ${status.installed_models.join(", ") || "none"}</span>`;
+      box.innerHTML = `Ollama is reachable, but model <strong>${UI.esc(status.configured_model)}</strong> is not installed.<br/>Run: <code>ollama pull ${UI.esc(status.configured_model)}</code><br/><span class="muted small">Installed: ${status.installed_models.join(", ") || "none"}</span>${ctxLine}`;
       return;
     }
-    box.innerHTML = `Connected. Using model <strong>${UI.esc(status.configured_model)}</strong>.`;
+    box.innerHTML = `Connected. Using model <strong>${UI.esc(status.configured_model)}</strong>.${ctxLine}`;
   },
 
   init() {
@@ -41,5 +47,21 @@ const Settings = {
       setTimeout(() => this.refreshSyncStatus(), 3000);
     };
     document.getElementById("refreshOllamaBtn").onclick = () => this.refreshOllamaStatus();
+    document.getElementById("refreshPricesBtn").onclick = async () => {
+      const btn = document.getElementById("refreshPricesBtn");
+      const box = document.getElementById("priceStatusBox");
+      btn.disabled = true;
+      btn.textContent = "Refreshing…";
+      try {
+        const result = await API.post("/api/prices/refresh");
+        box.textContent = `Refreshed ${result.refreshed} of ${result.cached} cached card price(s) from Scryfall.`;
+        UI.toast(`Refreshed ${result.refreshed} price(s).`);
+      } catch (e) {
+        UI.toast(e.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Refresh Prices";
+      }
+    };
   },
 };

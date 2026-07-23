@@ -10,11 +10,11 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from . import mtgjson_sync
+from . import mtgjson_sync, pricing
 from .config import get_settings
 from .db import Base, SessionLocal, engine, get_db
 from .models import Card
-from .routers import ai, cards, decks, inventory, sync
+from .routers import ai, cards, decks, inventory, prices, sync
 
 logging.basicConfig(level=get_settings().log_level)
 logger = logging.getLogger("mtg_manager")
@@ -25,6 +25,7 @@ app.include_router(cards.router)
 app.include_router(inventory.router)
 app.include_router(decks.router)
 app.include_router(ai.router)
+app.include_router(prices.router)
 app.include_router(sync.router)
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
@@ -71,6 +72,12 @@ def _card_detail_body(card: Card) -> str:
         add("Power / Toughness", f"{card.power} / {card.toughness}")
     add("Loyalty", card.loyalty)
     add("Defense", card.defense)
+    if card.price_usd:
+        add("Price (USD)", f"${card.price_usd}")
+    elif card.price_usd_foil:
+        add("Price (USD, foil)", f"${card.price_usd_foil}")
+    else:
+        add("Price (USD)", "—")
 
     oracle = ""
     if card.text:
@@ -119,6 +126,8 @@ def card_detail(name: str, db: Session = Depends(get_db)):
             _detail_page_html(html_lib.escape(name), _card_not_found_body(name)),
             status_code=404,
         )
+    if pricing.is_stale(card):
+        pricing.refresh_card_price(db, card)
     return HTMLResponse(
         _detail_page_html(html_lib.escape(card.name), _card_detail_body(card))
     )
@@ -138,9 +147,29 @@ def _startup_sync() -> None:
         db.close()
 
 
+def _migrate_price_columns() -> None:
+    """Add the price columns to a pre-existing ``cards`` table. ``create_all``
+    only creates missing tables, not missing columns, so a database from an
+    earlier version needs these added explicitly. Idempotent via IF NOT EXISTS."""
+    from sqlalchemy import text
+
+    stmts = [
+        "ALTER TABLE cards ADD COLUMN IF NOT EXISTS price_usd VARCHAR(20)",
+        "ALTER TABLE cards ADD COLUMN IF NOT EXISTS price_usd_foil VARCHAR(20)",
+        "ALTER TABLE cards ADD COLUMN IF NOT EXISTS price_updated_at TIMESTAMP WITH TIME ZONE",
+    ]
+    try:
+        with engine.begin() as conn:
+            for stmt in stmts:
+                conn.execute(text(stmt))
+    except Exception:  # noqa: BLE001 - non-Postgres backends / perms shouldn't crash startup
+        logger.warning("Price-column migration skipped", exc_info=True)
+
+
 @app.on_event("startup")
 def on_startup() -> None:
     Base.metadata.create_all(bind=engine)
+    _migrate_price_columns()
     # Run the (potentially slow, first-time-large) sync in a background
     # thread so the API/UI is usable immediately; card search will simply
     # return no results until the first sync completes.

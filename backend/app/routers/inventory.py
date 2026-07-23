@@ -3,6 +3,7 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from .. import pricing
 from ..db import get_db
 from ..importers import csv_inventory
 from ..models import DeckCard, InventoryItem
@@ -22,16 +23,36 @@ def list_inventory(q: str | None = None, db: Session = Depends(get_db)):
     if q:
         query = query.filter(InventoryItem.card_name.ilike(f"%{q}%"))
     rows = query.order_by(InventoryItem.card_name).all()
-    return [InventoryItemOut.model_validate(r) for r in rows]
+    prices = pricing.price_map(db, [r.card_name for r in rows])
+    out = []
+    for r in rows:
+        item = InventoryItemOut.model_validate(r)
+        item.unit_price = prices.get(r.card_name)
+        item.line_value = (
+            round(item.unit_price * r.quantity, 2) if item.unit_price is not None else None
+        )
+        out.append(item)
+    return out
 
 
 @router.get("/summary", response_model=InventorySummary)
 def inventory_summary(db: Session = Depends(get_db)):
     rows = db.query(InventoryItem).all()
+    prices = pricing.price_map(db, [r.card_name for r in rows])
+    total_value = 0.0
+    unknown_names: set[str] = set()
+    for r in rows:
+        p = prices.get(r.card_name)
+        if p is None:
+            unknown_names.add(r.card_name)
+        else:
+            total_value += p * r.quantity
     return InventorySummary(
         total_items=len(rows),
         total_quantity=sum(r.quantity for r in rows),
         unique_cards=len({r.card_name for r in rows}),
+        total_value=round(total_value, 2),
+        unknown_priced=len(unknown_names),
     )
 
 

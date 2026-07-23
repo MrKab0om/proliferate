@@ -4,10 +4,19 @@ from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from .. import pricing
 from ..db import get_db
 from ..importers.decklist import export_decklist, merge_duplicates, parse_decklist
 from ..models import Card, Deck, DeckCard, InventoryItem
-from ..schemas import DeckCardIn, DeckCardOut, DeckImportRequest, DeckIn, DeckOut
+from ..schemas import (
+    DeckCardIn,
+    DeckCardOut,
+    DeckImportRequest,
+    DeckIn,
+    DeckOut,
+    DeckPricingCard,
+    DeckPricingResponse,
+)
 
 router = APIRouter(prefix="/api/decks", tags=["decks"])
 
@@ -253,6 +262,46 @@ def missing_from_inventory(deck_id: int, db: Session = Depends(get_db)):
         if have < c.quantity:
             missing.append({"card_name": c.card_name, "needed": c.quantity, "owned": have})
     return MissingCardsResponse(missing=missing)
+
+
+@router.get("/{deck_id}/pricing", response_model=DeckPricingResponse)
+def deck_pricing(deck_id: int, db: Session = Depends(get_db)):
+    """Per-card unit price + line value for the deck, plus total deck value and
+    the real cost to complete it (needed copies not covered by free inventory,
+    reusing the availability/allocation logic; this deck's own copies count as
+    available). Unknown-priced cards are excluded from totals and counted."""
+    deck = db.get(Deck, deck_id)
+    if not deck:
+        raise HTTPException(404, "Deck not found")
+
+    # Needed per name across main/commander boards (what the deck actually runs).
+    needed: dict[str, int] = {}
+    for c in deck.cards:
+        if c.board in ("main", "commander"):
+            needed[c.card_name] = needed.get(c.card_name, 0) + c.quantity
+
+    prices = pricing.price_map(db, list(needed))
+    total_value = 0.0
+    cards_out: list[DeckPricingCard] = []
+    for c in deck.cards:
+        unit = prices.get(c.card_name)
+        line = round(unit * c.quantity, 2) if unit is not None else None
+        if unit is not None and c.board in ("main", "commander"):
+            total_value += unit * c.quantity
+        cards_out.append(
+            DeckPricingCard(
+                card_name=c.card_name, quantity=c.quantity,
+                unit_price=unit, line_value=line,
+            )
+        )
+
+    ctc = pricing.cost_to_complete(db, needed, exclude_deck_id=deck_id)
+    return DeckPricingResponse(
+        cards=cards_out,
+        total_value=round(total_value, 2),
+        cost_to_complete=ctc["cost_to_complete"],
+        unknown_priced=ctc["unknown_priced"],
+    )
 
 
 @router.get("/{deck_id}/export", response_class=PlainTextResponse)

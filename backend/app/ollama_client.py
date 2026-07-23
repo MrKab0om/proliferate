@@ -14,15 +14,36 @@ class OllamaError(RuntimeError):
     pass
 
 
-def chat(system: str, user: str, json_mode: bool = False, temperature: float = 0.4) -> str:
+def chat(
+    system: str,
+    user: str,
+    json_mode: bool = False,
+    temperature: float = 0.4,
+    num_predict: int | None = None,
+    num_ctx: int | None = None,
+) -> str:
     """Sends a single-turn chat request to the local Ollama server and
     returns the assistant's text content.
+
+    ``num_predict`` caps the number of tokens the model may generate. For large
+    JSON outputs (e.g. a ~100-card commander list) the default is too small and
+    the response gets truncated mid-object, so callers size it to the target.
+
+    ``num_ctx`` sets the model's context window (prompt + response) for this
+    request. Ollama's per-model default is often only 2048-4096 tokens, so a
+    large prompt can consume the whole window and leave no room to answer;
+    callers pass an explicit value (see deck_ai) to avoid that.
 
     Requires Ollama to be running locally (default: http://localhost:11434)
     with the configured model already pulled, e.g.:
         ollama pull gemma4:12b
     """
     settings = get_settings()
+    options: dict = {"temperature": temperature}
+    if num_predict is not None:
+        options["num_predict"] = num_predict
+    if num_ctx is not None:
+        options["num_ctx"] = num_ctx
     payload: dict = {
         "model": settings.ollama_model,
         "messages": [
@@ -30,7 +51,7 @@ def chat(system: str, user: str, json_mode: bool = False, temperature: float = 0
             {"role": "user", "content": user},
         ],
         "stream": False,
-        "options": {"temperature": temperature},
+        "options": options,
     }
     if json_mode:
         payload["format"] = "json"
@@ -70,6 +91,12 @@ def check_health() -> dict:
             "configured_model": settings.ollama_model,
             "model_available": settings.ollama_model in models,
             "installed_models": models,
+            "num_ctx": settings.ollama_num_ctx,
         }
     except httpx.HTTPError as exc:
-        return {"reachable": False, "error": str(exc), "configured_model": settings.ollama_model}
+        return {
+            "reachable": False,
+            "error": str(exc),
+            "configured_model": settings.ollama_model,
+            "num_ctx": settings.ollama_num_ctx,
+        }

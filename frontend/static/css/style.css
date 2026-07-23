@@ -76,7 +76,9 @@ body {
   color: var(--text-muted);
 }
 
-main { max-width: 1400px; margin: 0 auto; padding: 20px 24px 60px; }
+/* Use available screen width on large monitors instead of leaving big dead
+   margins, while still clamping so ultra-wide displays don't sprawl. */
+main { max-width: min(95vw, 1880px); margin: 0 auto; padding: 20px 24px 60px; }
 
 .tab-panel { display: none; }
 .tab-panel.active { display: block; }
@@ -267,7 +269,7 @@ table.data-table td .card-thumb:hover { transform-origin: right center; }
 .scryfall-link:hover { text-decoration: underline; }
 
 .app-footer {
-  max-width: 1400px; margin: 0 auto; padding: 16px 24px 40px;
+  max-width: min(95vw, 1880px); margin: 0 auto; padding: 16px 24px 40px;
   border-top: 1px solid var(--border); text-align: center;
 }
 .app-footer a { color: var(--accent); text-decoration: none; }
@@ -352,6 +354,18 @@ table.data-table td .card-thumb:hover { transform-origin: right center; }
 .avail-cell .avail-free { color: var(--green); font-weight: 600; }
 .avail-cell .avail-used { color: var(--text-muted); font-weight: 600; }
 
+/* Pricing */
+.price-cell { white-space: nowrap; color: var(--text); }
+.deck-card-row .card-price { width: 54px; text-align: right; flex: none; }
+.deck-pricing .price-line {
+  display: flex; justify-content: space-between; gap: 12px; padding: 3px 0;
+}
+.budget-banner {
+  margin: 8px 0; padding: 8px 10px; border-radius: 8px; font-size: 12px; font-weight: 600;
+}
+.budget-banner.budget-ok { background: rgba(79, 157, 105, 0.15); color: var(--green); }
+.budget-banner.budget-over { background: rgba(179, 86, 63, 0.15); color: var(--red); }
+
 /* Standalone card detail page */
 .card-detail { max-width: 760px; margin: 0 auto; padding: 24px; }
 .cd-back { color: var(--accent); text-decoration: none; font-size: 13px; }
@@ -383,3 +397,44 @@ table.data-table td .card-thumb:hover { transform-origin: right center; }
   font-size: 13px;
 }
 .toast.error { border-color: var(--danger); }
+
+/* ---- AI raw-output debug modal ---- */
+.btn.small { padding: 5px 10px; font-size: 12px; }
+.modal-box:has(.raw-output-modal) { width: 760px; }
+.raw-output-modal h3 { margin-top: 0; }
+.raw-output-body { max-height: 60vh; overflow-y: auto; }
+.raw-output-section { margin-bottom: 14px; }
+.raw-output-label {
+  font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px;
+  color: var(--accent); margin-bottom: 4px;
+}
+.raw-output-pre {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  padding: 10px 12px; margin: 0;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 12px; line-height: 1.45;
+  white-space: pre-wrap; word-break: break-word;
+  max-height: 42vh; overflow-y: auto;
+}
+
+/* ---- Wide-screen layout: fill width without long thin single-column strips ----
+   The deck editor's type-grouped sections flow into a responsive multi-column
+   grid (auto-fill), so groups sit side-by-side on wide monitors while staying
+   single-column on narrow/laptop viewports. Inventory rows and the side panel
+   grow modestly rather than leaving whitespace on the sides. */
+@media (min-width: 1200px) {
+  .deck-layout { grid-template-columns: minmax(0, 1fr) 360px; }
+  #deckBoardMain {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+    gap: 0 28px;
+    align-items: start;
+  }
+}
+
+@media (min-width: 1600px) {
+  .deck-layout { grid-template-columns: minmax(0, 1fr) 400px; }
+  #deckBoardMain { grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); }
+  table.data-table th { padding: 10px 14px; }
+  table.data-table td { padding: 11px 14px; font-size: 13.5px; }
+}

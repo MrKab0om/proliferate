@@ -1,5 +1,6 @@
 const Decks = {
   currentDeck: null,
+  pricingByName: {},
 
   async loadList() {
     const decks = await API.get("/api/decks");
@@ -138,7 +139,9 @@ const Decks = {
     document.getElementById("aiOutput").classList.add("hidden");
     document.getElementById("missingResult").classList.add("hidden");
     this.closeCompare();
+    this.pricingByName = {};
     this.renderBoards();
+    this.loadPricing();
   },
 
   close() {
@@ -154,6 +157,7 @@ const Decks = {
         ${UI.cardThumb(c.card_name)}
         <input type="number" class="qty-input" min="0" value="${c.quantity}" data-field="quantity" />
         <span class="name">${UI.cardNameLink(c.card_name)}</span>
+        <span class="card-price muted small">${UI.money(this.pricingByName[c.card_name])}</span>
         <select data-field="board">
           <option value="commander" ${c.board === "commander" ? "selected" : ""}>Commander</option>
           <option value="main" ${c.board === "main" ? "selected" : ""}>Main</option>
@@ -246,6 +250,27 @@ const Decks = {
     el.innerHTML = `<div class="muted small">Main: ${counts.main} &nbsp;·&nbsp; Commander: ${counts.commander} &nbsp;·&nbsp; Side: ${counts.side}<br/>Click "Analyze Current Deck" for a full mana curve.</div>`;
   },
 
+  async loadPricing() {
+    const box = document.getElementById("deckPricing");
+    if (!this.currentDeck) return;
+    try {
+      const p = await API.get(`/api/decks/${this.currentDeck.id}/pricing`);
+      this.pricingByName = {};
+      for (const c of p.cards) this.pricingByName[c.card_name] = c.unit_price;
+      const unknown = p.unknown_priced
+        ? `<div class="muted small">${p.unknown_priced} card(s) have unknown pricing (excluded).</div>`
+        : "";
+      box.innerHTML = `
+        <div class="price-line"><span>Total deck value</span><strong>${UI.money(p.total_value)}</strong></div>
+        <div class="price-line"><span>Cost to complete</span><strong>${UI.money(p.cost_to_complete)}</strong></div>
+        ${unknown}`;
+      // Repaint rows so the per-card price spans pick up the loaded prices.
+      this.renderBoards();
+    } catch (e) {
+      box.textContent = "Pricing unavailable.";
+    }
+  },
+
   async searchForAdd(query) {
     if (!query || query.length < 2) {
       document.getElementById("deckCardSuggestions").classList.add("hidden");
@@ -284,6 +309,7 @@ const Decks = {
     try {
       this.currentDeck = await API.put(`/api/decks/${this.currentDeck.id}/cards`, payload);
       this.renderBoards();
+      this.loadPricing();
       UI.toast("Deck saved");
     } catch (e) {
       // On a 409 allocation conflict, keep the user's in-progress edits
@@ -335,15 +361,59 @@ const Decks = {
         commander_names: this.currentDeck.commander_names || [],
         theme: document.getElementById("aiTheme").value.trim() || null,
         owned_only: document.getElementById("aiOwnedOnly").checked,
+        budget: this._budgetValue(),
       };
       const result = await API.post("/api/ai/suggest-deck", req);
+      this._aiAttempts = result.ai_attempts || [];
       this.renderAiSuggestion(result);
     } catch (e) {
+      this._aiAttempts = [];
       UI.toast(e.message, true);
+      this._renderAiError(e.message);
     } finally {
       btn.disabled = false;
       btn.textContent = "Suggest a Deck";
     }
+  },
+
+  // Parses the optional Budget input into a number, or null when blank.
+  _budgetValue() {
+    const raw = document.getElementById("aiBudget").value.trim();
+    if (!raw) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  },
+
+  // Cost-to-complete / over-budget banner shared by suggest + compare views.
+  _costBanner(result) {
+    if (result.estimated_cost == null) return "";
+    const cls = result.over_budget ? "budget-over" : "budget-ok";
+    let text = `Estimated cost to complete: ${UI.money(result.estimated_cost)}`;
+    if (result.budget != null) text += ` (budget ${UI.money(result.budget)})`;
+    if (result.unknown_priced) text += ` · ${result.unknown_priced} unpriced`;
+    return `<div class="budget-banner ${cls}">${UI.esc(text)}</div>`;
+  },
+
+  // "View AI Output" debug button HTML (shown after any AI action). Always
+  // rendered so the user can inspect the raw model output on success or failure.
+  _viewOutputBtnHtml() {
+    return `<button class="btn small view-ai-output-btn" type="button">View AI Output</button>`;
+  },
+
+  // Attaches the click handler for any .view-ai-output-btn inside `container`,
+  // opening the raw-output modal with the last action's captured attempts.
+  _wireViewOutput(container) {
+    const btn = container.querySelector(".view-ai-output-btn");
+    if (btn) btn.onclick = () => UI.showRawOutputModal(this._aiAttempts || []);
+  },
+
+  // Renders an AI error into the output panel, still exposing the raw output so
+  // the user can self-diagnose a failed run.
+  _renderAiError(message) {
+    const out = document.getElementById("aiOutput");
+    out.classList.remove("hidden");
+    out.innerHTML = `<div class="warning-item">⚠ ${UI.esc(message)}</div>${this._viewOutputBtnHtml()}`;
+    this._wireViewOutput(out);
   },
 
   renderAiSuggestion(result) {
@@ -354,12 +424,15 @@ const Decks = {
       : "";
     out.innerHTML = `
       <div class="ai-note">${UI.esc(result.raw_ai_text || "")}</div>
+      ${this._costBanner(result)}
       ${warningsHtml}
       <div class="ai-suggest-diff">
         ${result.deck.map((c) => `<div class="diff-row">${c.quantity}x ${UI.esc(c.card_name)} <span class="muted">(${c.board})</span></div>`).join("")}
       </div>
       <button class="btn primary full" id="applyAiSuggestionBtn">Apply This Deck</button>
+      ${this._viewOutputBtnHtml()}
     `;
+    this._wireViewOutput(out);
     document.getElementById("applyAiSuggestionBtn").onclick = () => {
       this.currentDeck.cards = result.deck.map((c) => ({
         id: `tmp-${Date.now()}-${Math.random()}`,
@@ -383,6 +456,7 @@ const Decks = {
         commander_names: this.currentDeck.commander_names || [],
         theme: document.getElementById("aiTheme").value.trim() || null,
         owned_only: document.getElementById("aiOwnedOnly").checked,
+        budget: this._budgetValue(),
       };
       const [result, inventory] = await Promise.all([
         API.post("/api/ai/suggest-deck", req),
@@ -390,9 +464,12 @@ const Decks = {
       ]);
       const owned = {};
       for (const it of inventory) owned[it.card_name] = (owned[it.card_name] || 0) + it.quantity;
+      this._aiAttempts = result.ai_attempts || [];
       this.renderCompare(result, owned);
     } catch (e) {
+      this._aiAttempts = [];
       UI.toast(e.message, true);
+      this._renderAiError(e.message);
     } finally {
       btn.disabled = false;
       btn.textContent = "Compare Optimized Build";
@@ -461,9 +538,12 @@ const Decks = {
         <div class="row-actions">
           <button class="btn primary" id="applyCompareBtn">Apply Optimized Build</button>
           <button class="btn" id="closeCompareBtn">Back to Editor</button>
+          ${this._viewOutputBtnHtml()}
         </div>
       </div>
       ${result.raw_ai_text ? `<div class="ai-note">${UI.esc(result.raw_ai_text)}</div>` : ""}
+      ${this._costBanner(result)}
+      ${(result.warnings || []).length ? `<div>${result.warnings.map((w) => `<div class="warning-item">⚠ ${UI.esc(w)}</div>`).join("")}</div>` : ""}
       <div class="compare-columns">
         <div class="compare-col">
           <div class="compare-col-title">Current Deck</div>
@@ -476,6 +556,7 @@ const Decks = {
       </div>
     `;
 
+    this._wireViewOutput(view);
     document.getElementById("closeCompareBtn").onclick = () => this.closeCompare();
     document.getElementById("applyCompareBtn").onclick = () => {
       this.currentDeck.cards = result.deck.map((c) => ({
@@ -502,12 +583,16 @@ const Decks = {
     btn.textContent = "Analyzing...";
     try {
       const result = await API.post("/api/ai/analyze-deck", { deck_id: this.currentDeck.id });
+      this._aiAttempts = result.ai_attempts || [];
       const out = document.getElementById("aiOutput");
       out.classList.remove("hidden");
-      out.innerHTML = `<div class="ai-note">${UI.esc(result.analysis)}</div>`;
+      out.innerHTML = `<div class="ai-note">${UI.esc(result.analysis)}</div>${this._viewOutputBtnHtml()}`;
+      this._wireViewOutput(out);
       this.renderCurveChart(result.curve);
     } catch (e) {
+      this._aiAttempts = [];
       UI.toast(e.message, true);
+      this._renderAiError(e.message);
     } finally {
       btn.disabled = false;
       btn.textContent = "Analyze Current Deck";

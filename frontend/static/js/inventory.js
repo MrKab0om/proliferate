@@ -14,8 +14,12 @@ const Inventory = {
     for (const a of availability) this.availability[a.card_name] = a;
     this.render();
     const summary = await API.get("/api/inventory/summary");
+    const value = UI.money(summary.total_value);
+    const unknown = summary.unknown_priced
+      ? ` · ${summary.unknown_priced} unpriced`
+      : "";
     document.getElementById("inventorySummary").textContent =
-      `${summary.unique_cards} unique cards · ${summary.total_quantity} total copies`;
+      `${summary.unique_cards} unique cards · ${summary.total_quantity} total copies · ${value} total value${unknown}`;
   },
 
   render() {
@@ -34,6 +38,8 @@ const Inventory = {
         <td>${UI.esc(it.collector_number || "")}</td>
         <td>${it.quantity}</td>
         <td class="avail-cell">${avail}</td>
+        <td class="price-cell">${UI.money(it.unit_price)}</td>
+        <td class="price-cell">${UI.money(it.line_value)}</td>
         <td>${it.foil ? "Yes" : ""}</td>
         <td>${UI.esc(it.condition || "")}</td>
         <td>${UI.esc(it.language || "")}</td>

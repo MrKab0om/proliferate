@@ -32,6 +32,18 @@ class Settings(BaseSettings):
     ollama_model: str = "gemma4:12b"
     # Seconds to wait for the model to respond before giving up.
     ollama_timeout_seconds: float = 180.0
+    # Context window (tokens) explicitly requested on every deck-suggestion
+    # chat call. Ollama's per-model default is often only 2048-4096 tokens; a
+    # large candidate pool can exceed that and leave no room to generate a
+    # response (the model emits a token or two, then stops). We set this
+    # explicitly, and scale up toward ``ollama_num_ctx_max`` when the estimated
+    # prompt needs it (see deck_ai.plan_suggest_request).
+    ollama_num_ctx: int = 8192
+    # Safety cap on the dynamically-scaled context window.
+    ollama_num_ctx_max: int = 32768
+    # Hard cap on how many candidate cards are ever placed into a suggestion
+    # prompt, regardless of how many are legal in a large synced database.
+    ollama_max_candidates: int = 400
 
     # --- MTGJSON --------------------------------------------------------
     mtgjson_base_url: str = "https://mtgjson.com/api/v5"

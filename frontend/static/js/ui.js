@@ -27,6 +27,12 @@ const UI = {
     return div.innerHTML;
   },
 
+  // Formats a USD amount, showing an em dash (never "$NaN") for unknown prices.
+  money(value) {
+    if (value == null || Number.isNaN(Number(value))) return "—";
+    return "$" + Number(value).toFixed(2);
+  },
+
   // Lazy-loaded thumbnail pointing at the local image-cache endpoint (which
   // fetches from Scryfall on first request and falls back to a placeholder).
   // The title carries the card name so the shared delegated click handler
@@ -54,6 +60,43 @@ const UI = {
       </div>
     `);
     document.getElementById("cardModalCloseBtn").onclick = () => this.closeModal();
+  },
+
+  // Debug view: shows the raw, unparsed model response(s) for the last AI
+  // action in a scrollable monospace block, one section per attempt (labeled
+  // "Attempt 1" / "Attempt 2 (retry)"), with a copy-to-clipboard button. Works
+  // identically for successful and failed actions.
+  showRawOutputModal(attempts) {
+    const list = (attempts && attempts.length) ? attempts : ["(no raw output was captured)"];
+    const sections = list
+      .map((raw, i) => {
+        const label = i === 0 ? "Attempt 1" : `Attempt ${i + 1} (retry)`;
+        return `<div class="raw-output-section">
+          <div class="raw-output-label">${label}</div>
+          <pre class="raw-output-pre">${UI.esc(raw)}</pre>
+        </div>`;
+      })
+      .join("");
+    this.showModal(`
+      <div class="raw-output-modal">
+        <h3>AI Raw Output</h3>
+        <div class="raw-output-body">${sections}</div>
+        <div class="modal-actions">
+          <button class="btn" id="rawOutputCopyBtn">Copy to clipboard</button>
+          <button class="btn primary" id="rawOutputCloseBtn">Close</button>
+        </div>
+      </div>
+    `);
+    document.getElementById("rawOutputCloseBtn").onclick = () => this.closeModal();
+    document.getElementById("rawOutputCopyBtn").onclick = async () => {
+      const text = list.join("\n\n----- next attempt -----\n\n");
+      try {
+        await navigator.clipboard.writeText(text);
+        UI.toast("Copied raw output to clipboard.");
+      } catch {
+        UI.toast("Could not access clipboard.", true);
+      }
+    };
   },
 };
 
